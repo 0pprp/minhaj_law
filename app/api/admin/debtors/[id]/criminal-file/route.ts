@@ -165,11 +165,13 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         return safeClientError('مسار الملف غير صالح', 400)
       }
       const metadata = await getR2ObjectMetadata(r2ObjectKey('debtor-files', filePath))
-      const isPdf = await isR2PdfObject(r2ObjectKey('debtor-files', filePath))
-      const sizeOk = metadata
-        ? metadata.size > 0 && metadata.size <= CRIMINAL_FILE_MAX_BYTES
-        : fileSize > 0 && fileSize <= CRIMINAL_FILE_MAX_BYTES
-      if (!isPdf || !sizeOk) {
+      if (
+        !metadata
+        || metadata.size <= 0
+        || metadata.size > CRIMINAL_FILE_MAX_BYTES
+        || metadata.contentType !== 'application/pdf'
+        || !(await isR2PdfObject(r2ObjectKey('debtor-files', filePath)))
+      ) {
         return safeClientError('لم يكتمل رفع ملف PDF إلى التخزين', 400)
       }
       return finalize(kind, filePath)
