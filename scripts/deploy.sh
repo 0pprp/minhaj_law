@@ -2,9 +2,9 @@
 # Build on the host, then restart the container (no in-container npm install/build).
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/var/www/qalat-aldhaman}"
-COMPOSE_DIR="${COMPOSE_DIR:-/root}"
-SERVICE_NAME="${SERVICE_NAME:-qalatlaw}"
+APP_DIR="${APP_DIR:-/var/www/minhaj-law}"
+COMPOSE_DIR="${COMPOSE_DIR:-/var/www/minhaj-law}"
+SERVICE_NAME="${SERVICE_NAME:-minhajlaw}"
 
 cd "$APP_DIR"
 
@@ -37,4 +37,4 @@ else
   exit 1
 fi
 
-echo "==> Deploy complete."
+echo "==> Deploy complete → https://minhaj.qalatlaw.com"

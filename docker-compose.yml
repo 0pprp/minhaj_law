@@ -1,22 +1,24 @@
 # Production: run pre-built Next standalone — do NOT build inside the container on restart.
 # Build on the host via scripts/deploy.sh, then restart this service.
+#
+# المنهاج الذهبي — منفصل عن قلعة الضمان (منفذ 3001)
 services:
-  qalatlaw:
+  minhajlaw:
     image: node:20-alpine
-    container_name: qalatlaw
+    container_name: minhajlaw
     working_dir: /app/.next/standalone
     command: node server.js
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3001:3000"
     env_file:
-      - /var/www/qalat-aldhaman/.env.local
+      - /var/www/minhaj-law/.env.local
     environment:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
     volumes:
-      - /var/www/qalat-aldhaman:/app
-      - /var/www/qalat-aldhaman/.next:/app/.next:ro
-      - /var/www/qalat-aldhaman/public:/app/.next/standalone/public:ro
-      - /var/www/qalat-aldhaman/.next/static:/app/.next/standalone/.next/static:ro
+      - /var/www/minhaj-law:/app
+      - /var/www/minhaj-law/.next:/app/.next:ro
+      - /var/www/minhaj-law/public:/app/.next/standalone/public:ro
+      - /var/www/minhaj-law/.next/static:/app/.next/standalone/.next/static:ro
