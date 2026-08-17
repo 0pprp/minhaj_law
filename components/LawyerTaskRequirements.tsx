@@ -1,0 +1,55 @@
+import { Card } from '@/components/ui/card'
+import type { TaskRequiredFieldDisplay } from '@/lib/task-display-label'
+
+interface Props {
+  taskLabel: string
+  requiredFields: TaskRequiredFieldDisplay[]
+  /** @deprecated لم يعد يُعرض للمحامي — يبقى اختيارياً للتوافق */
+  feeAmount?: number | null
+}
+
+export default function LawyerTaskRequirements({ taskLabel, requiredFields }: Props) {
+  const required = requiredFields.filter(f => f.isRequired)
+  const optional = requiredFields.filter(f => !f.isRequired)
+
+  return (
+    <Card>
+      <div className="px-4 py-3 bg-[#6366F1]/10 border-b border-[#6366F1]/15">
+        <p className="text-[10px] font-bold text-[#6366F1] uppercase tracking-wide mb-0.5">اسم المهمة</p>
+        <h2 className="font-black text-[#312E81] text-base leading-snug">{taskLabel}</h2>
+      </div>
+
+      <div className="px-4 py-3 space-y-3">
+        {required.length > 0 ? (
+          <div>
+            <p className="text-xs font-bold text-slate-700 mb-2">المطلوبات الإلزامية</p>
+            <ul className="space-y-1.5">
+              {required.map((field, i) => (
+                <li key={`req-${i}`} className="flex items-start gap-2 text-sm text-slate-800">
+                  <span className="text-[#6366F1] font-bold shrink-0 mt-0.5">•</span>
+                  <span>{field.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">لا توجد حقول إلزامية محددة لهذه المهمة.</p>
+        )}
+
+        {optional.length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-slate-500 mb-2">حقول اختيارية</p>
+            <ul className="space-y-1">
+              {optional.map((field, i) => (
+                <li key={`opt-${i}`} className="flex items-start gap-2 text-xs text-slate-500">
+                  <span className="shrink-0">○</span>
+                  <span>{field.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
