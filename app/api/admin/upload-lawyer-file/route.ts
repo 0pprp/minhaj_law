@@ -50,7 +50,12 @@ export async function POST(request: NextRequest) {
 
   const admin = createAdminClient()
   const scope = sessionCaseScope(auth.profile)
-  const gate = await requireLawyerInScope(admin, scope, lawyerId, 'id, role, case_type, branch_id')
+  let gate = await requireLawyerInScope(admin, scope, lawyerId, 'id, role, case_type, branch_id')
+  // بعد إنشاء الحساب مباشرة قد يتأخر ظهور الصف — إعادة محاولة قصيرة
+  if (!gate.ok && gate.error.status === 404) {
+    await new Promise(r => setTimeout(r, 400))
+    gate = await requireLawyerInScope(admin, scope, lawyerId, 'id, role, case_type, branch_id')
+  }
   if (!gate.ok) return gate.error
 
   const lawyerProfile = gate.data as { id: string; role: string }
