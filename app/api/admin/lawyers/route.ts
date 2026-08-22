@@ -172,26 +172,51 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let { error: profileError } = await admin.from('profiles').update(profileUpdate).eq('id', authData.user.id)
+  // المنهاج لا يعتمد على trigger لإنشاء profiles — يجب upsert صريح بعد Auth
+  // (update على صف غير موجود ينجح بلا خطأ ويترك الحساب بلا profile → فشل رفع المستمسكات)
+  let profilePayload: Record<string, unknown> = { id: authData.user.id, ...profileUpdate }
+  let { error: profileError } = await admin.from('profiles').upsert(profilePayload, { onConflict: 'id' })
 
   if (profileError && (String(profileError.message ?? '').includes('can_access_civil') || String(profileError.message ?? '').includes('can_access_criminal'))) {
-    const { can_access_civil: _a, can_access_criminal: _b, ...withoutSection } = profileUpdate
-    ;({ error: profileError } = await admin.from('profiles').update(withoutSection).eq('id', authData.user.id))
+    const { can_access_civil: _a, can_access_criminal: _b, ...withoutSection } = profilePayload
+    profilePayload = withoutSection
+    ;({ error: profileError } = await admin.from('profiles').upsert(profilePayload, { onConflict: 'id' }))
   }
 
   if (profileError && String(profileError.message ?? '').includes('case_type')) {
-    const { case_type: _c, ...withoutCase } = profileUpdate
-    ;({ error: profileError } = await admin.from('profiles').update(withoutCase).eq('id', authData.user.id))
+    const { case_type: _c, ...withoutCase } = profilePayload
+    profilePayload = withoutCase
+    ;({ error: profileError } = await admin.from('profiles').upsert(profilePayload, { onConflict: 'id' }))
   }
 
   if (profileError && String(profileError.message ?? '').includes('accountant_type')) {
-    const { accountant_type: _removed, ...withoutAccountantType } = profileUpdate
-    ;({ error: profileError } = await admin.from('profiles').update(withoutAccountantType).eq('id', authData.user.id))
-    if (profileError) {
-      await admin.from('profiles').upsert({ id: authData.user.id, ...withoutAccountantType })
-    }
-  } else if (profileError) {
-    await admin.from('profiles').upsert({ id: authData.user.id, ...profileUpdate })
+    const { accountant_type: _removed, ...withoutAccountantType } = profilePayload
+    profilePayload = withoutAccountantType
+    ;({ error: profileError } = await admin.from('profiles').upsert(profilePayload, { onConflict: 'id' }))
+  }
+
+  if (profileError && String(profileError.message ?? '').includes('lawyer_type')) {
+    const { lawyer_type: _lt, ...withoutLawyerType } = profilePayload
+    profilePayload = withoutLawyerType
+    ;({ error: profileError } = await admin.from('profiles').upsert(profilePayload, { onConflict: 'id' }))
+  }
+
+  if (profileError) {
+    await admin.auth.admin.deleteUser(authData.user.id).catch(() => null)
+    return NextResponse.json(
+      { error: `تعذر حفظ ملف المستخدم: ${profileError.message}` },
+      { status: 500 },
+    )
+  }
+
+  const { data: savedProfile } = await admin
+    .from('profiles')
+    .select('id, role')
+    .eq('id', authData.user.id)
+    .maybeSingle()
+  if (!savedProfile) {
+    await admin.auth.admin.deleteUser(authData.user.id).catch(() => null)
+    return NextResponse.json({ error: 'تعذر إنشاء ملف المستخدم في النظام' }, { status: 500 })
   }
 
   await logActivity({

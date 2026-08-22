@@ -1,113 +1,88 @@
 # نشر المنهاج الذهبي على minhaj.qalatlaw.com
 
-يعمل بجانب قلعة الضمان على **نفس السيرفر**:
-- قلعة الضمان → عادة منفذ `3000` + نطاقها الحالي
-- المنهاج الذهبي → منفذ `3001` + `minhaj.qalatlaw.com`
+يعمل بجانب قلعة الضمان على **نفس السيرفر عبر Traefik**:
+- قلعة الضمان → `qalatlaw.com`
+- المنهاج الذهبي → `minhaj.qalatlaw.com`
+
+لا تستخدم nginx النظامي ولا `certbot --nginx` — المنافذ 80/443 عند Traefik.
 
 ---
 
-## 1) DNS (لوحة الدومين)
+## 1) DNS
 
-أضف سجل:
-
-| Type | Name   | Value              | TTL  |
-|------|--------|--------------------|------|
-| A    | minhaj | `IP_السيرفر`        | Auto |
-
-أو إن كان الدومين خلف Cloudflare Proxy: نفس السجل مع Proxy ON/OFF حسب رغبتك.
-
-انتظر دقيقة ثم اختبر من جهازك:
-```bash
-nslookup minhaj.qalatlaw.com
-```
-
-يجب أن يرجع IP السيرفر.
+| Type | Name | Value |
+|------|------|--------|
+| A | `minhaj` | IP السيرفر |
 
 ---
 
-## 2) على السيرفر — استنساخ المشروع
+## 2) الكود و `.env.local`
 
 ```bash
 sudo mkdir -p /var/www/minhaj-law
-sudo chown -R $USER:$USER /var/www/minhaj-law
 cd /var/www/minhaj-law
 git clone https://github.com/0pprp/minhaj_law.git .
-```
-
-أنشئ `.env.local` من المثال (مفاتيح **Supabase المنهاج فقط** — لا تنسخ مفاتيح قلعة الضمان):
-
-```bash
 cp .env.example .env.local
-nano .env.local
+nano .env.local   # مفاتيح Supabase المنهاج فقط
 ```
 
----
+## 3) خدمة Docker داخل `/root/docker-compose.yml`
 
-## 3) Docker (منفذ 3001)
+أضف بجانب `qalatlaw` (قبل `volumes:`):
 
-من مجلد المشروع:
+```yaml
+  minhajlaw:
+    image: node:20-alpine
+    restart: always
+    working_dir: /app
+    env_file:
+      - /var/www/minhaj-law/.env.local
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+    command: >
+      sh -c "npm install && npm run build
+      && mkdir -p .next/standalone/.next
+      && rm -rf .next/standalone/.next/static .next/standalone/public
+      && cp -a .next/static .next/standalone/.next/static
+      && cp -a public .next/standalone/public
+      && node .next/standalone/server.js"
+    volumes:
+      - /var/www/minhaj-law:/app
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.minhajlaw.rule=Host(`minhaj.qalatlaw.com`)
+      - traefik.http.routers.minhajlaw.entrypoints=websecure
+      - traefik.http.routers.minhajlaw.tls=true
+      - traefik.http.routers.minhajlaw.tls.certresolver=mytlschallenge
+      - traefik.http.services.minhajlaw.loadbalancer.server.port=3000
+```
+
+ثم:
 
 ```bash
-cd /var/www/minhaj-law
-docker compose up -d
+cd /root
+docker compose up -d minhajlaw
+docker logs -f root-minhajlaw-1
 ```
 
-أو إن كان `docker-compose.yml` عندك في `/root` مع خدمات أخرى، أضف خدمة `minhajlaw` هناك بنفس محتوى الملف في المستودع.
-
-أول بناء:
+انتظر حتى يظهر `Ready` بدون تحذير standalone، ثم:
 
 ```bash
-cd /var/www/minhaj-law
-chmod +x scripts/deploy.sh
-./scripts/deploy.sh
+curl -Ik https://minhaj.qalatlaw.com | head -20
 ```
 
-تحقق:
-```bash
-curl -I http://127.0.0.1:3001
-docker ps | grep minhaj
-```
+## 4) Supabase
 
----
-
-## 4) Nginx + SSL
-
-```bash
-sudo cp /var/www/minhaj-law/scripts/nginx-minhaj.conf.example /etc/nginx/sites-available/minhaj-law
-sudo ln -sf /etc/nginx/sites-available/minhaj-law /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d minhaj.qalatlaw.com
-```
-
-بعدها افتح: https://minhaj.qalatlaw.com
-
----
-
-## 5) ربط Supabase (مهم للدخول)
-
-في مشروع Supabase الخاص بالمنهاج:
-
-**Authentication → URL Configuration**
+Authentication → URL Configuration:
 - Site URL: `https://minhaj.qalatlaw.com`
-- Redirect URLs: أضف
-  - `https://minhaj.qalatlaw.com/**`
-  - `https://minhaj.qalatlaw.com/auth/callback` (إن وُجد)
+- Redirect URLs: `https://minhaj.qalatlaw.com/**`
 
-لا تخلط مع مشروع قلعة الضمان.
-
----
-
-## 6) تحديثات لاحقة
+## 5) تحديثات لاحقة
 
 ```bash
 cd /var/www/minhaj-law
-./scripts/deploy.sh
+git fetch origin && git reset --hard origin/main
+cd /root && docker compose restart minhajlaw
 ```
-
----
-
-## ملاحظات سريعة
-
-- المنفذ `3001` حتى لا يتعارض مع قلعة الضمان على `3000`.
-- كل شركة = مجلد + container + `.env.local` + مشروع Supabase منفصل.
-- إن فشل HTTPS: تأكد DNS يشير للسيرفر وأن المنفذ 80/443 مفتوح في الجدار الناري.
